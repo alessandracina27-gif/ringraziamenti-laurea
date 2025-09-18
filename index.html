@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Inserisci il tuo nome</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; max-width:700px; margin:40px auto; padding:0 20px; }
+    h1 { text-align:center; }
+    .controls { display:flex; gap:8px; margin-top:10px; }
+    input { flex:1; padding:10px; font-size:1rem; }
+    button { padding:10px 14px; font-size:1rem; cursor:pointer; }
+    #messaggio { margin-top:20px; padding:14px; border-radius:6px; background:#f3f7ff; font-size:1.05rem; }
+    #debug { margin-top:12px; font-family:monospace; font-size:0.9rem; color:#333; white-space:pre-wrap; background:#fff8e6; padding:10px; border-radius:6px; display:none; }
+    .examples { margin-top:16px; display:flex; gap:8px; flex-wrap:wrap; }
+    .example-btn { background:#efefef; border:1px solid #ddd; padding:6px 8px; cursor:pointer; border-radius:6px; }
+    .hint { color:#666; margin-top:8px; font-size:0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>Inserisci il tuo nome</h1>
+
+  <div class="controls">
+    <input id="nome" placeholder="Scrivi il tuo nome"/>
+    <button id="btn">Vai</button>
+  </div>
+
+  <div class="hint">Scrivi il tuo nome e premi invio oppure clicca il pulsante. </div>
+  
+<div id="messaggio" aria-live="polite"></div>
+
+<script>
+(function(){
+  // mappa dei messaggi: le chiavi devono essere normalizzate (minuscole, senza accenti)
+  const messages = {
+       "Mariele": "Avere delle amiche (streghe) aumenta l'autostima e che meraviglia poter crescere insieme a voi, due persone con un'anima bella. Grazie per il supporto, per essermi stata vicina nei miei scleri e nelle mie pazzie. Avete creduto in me prima che lo facessi io e avete sognato questo giorno insieme a me. Vi voglio bene e sarò accanto voi no matter what ",
+        "Lucia": "Avere delle amiche (streghe) aumenta l'autostima e che meraviglia poter crescere insieme a voi, due persone con un'anima bella. Grazie per il supporto, per essermi stata vicina nei miei scleri e nelle mie pazzie. Avete creduto in me prima che lo facessi io e avete sognato questo giorno insieme a me. Vi voglio bene e sarò accanto voi no matter what ",
+        "Valentina": "I ventricoli del mio cuore, la mia squadra preferita. Siete la mia gioia e il mio sostegno più grande e importante. Quando vi guardo, alle volte, mi si riempie il cuore di emozione e ringrazio Dio per avervi donato a me come fratelli. E' un  privilegio crescere insieme a voi e vi prometto che anche quando pioverà farò in modo che nella vostra vita ci sia sempre il sole. Questa laurea è anche vostra e quando lo vorrete, io sarò ad un passo da voi pronta a farvi da spalla, da confidente e ad esultare delle vostre gioie.",
+        "Luigi": "I ventricoli del mio cuore, la mia squadra preferita. Siete la mia gioia e il mio sostegno più grande e importante. Quando vi guardo, alle volte, mi si riempie il cuore di emozione e ringrazio Dio per avervi donato a me come fratelli. E' un  privilegio crescere insieme a voi e vi prometto che anche quando pioverà farò in modo che nella vostra vita ci sia sempre il sole. Questa laurea è anche vostra e quando lo vorrete, io sarò ad un passo da voi pronta a farvi da spalla, da confidente e ad esultare delle vostre gioie",
+        "Barbara": "La medicina contro il dolore e la solitudine, questo sei per me. In ogni momento tragico della mia vita tu sei stata la, ad un passo da me pronta a portare ragione e saggezza con i tuoi consigli. Continua a brillare e rimani la bellissima persona che sei ora. Ti voglio bene  ",
+        "Mamma": "Ogni volta che sento di non farcela mi ricordo che provengo dal tuo fuoco, dalla tua tempra ed ecco che mi risollevo. Sei casa e riparo, sei la persona dalla quale vado quando sono confusa perchè so che tu accenderai la luce per portare chiarore in mezzo alla tenebre più scure. Vorrei cancellare tutto il dolore dalla tua vita e darti il bene che meriti e che tu dai alle persone che ti stanno vicino riempendole del tuo amore e della tua bontà che credo siano senza limiti. Adesso so, grazie a te, che l'amore vero esiste in tutte le sue forme. Questa laurea è anche tua mamma",
+"Papà": "Potrò mai ripagarti per tutto quello che hai fatto per me? Hai creduto in me prima che lo facessi io, sono orgogliosa di te e ti voglio tanto bene non dimenticarlo mai. Sei sempre ad un centimetro del cuore."
+  };
+
+  const input = document.getElementById('nome');
+  const btn = document.getElementById('btn');
+  const msgDiv = document.getElementById('messaggio');
+  const debugDiv = document.getElementById('debug');
+
+  // normalizza: trim, minuscolo, rimuove accenti
+  function normalize(s){
+    if(!s) return "";
+    return String(s).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  // distanza di Levenshtein (per suggerimenti)
+  function levenshtein(a,b){
+    if(a===b) return 0;
+    const al=a.length, bl=b.length;
+    if(al===0) return bl;
+    if(bl===0) return al;
+    const v0=new Array(bl+1), v1=new Array(bl+1);
+    for(let j=0;j<=bl;j++) v0[j]=j;
+    for(let i=0;i<al;i++){
+      v1[0]=i+1;
+      for(let j=0;j<bl;j++){
+        const cost = a[i]===b[j] ? 0 : 1;
+        v1[j+1] = Math.min(v1[j]+1, v0[j+1]+1, v0[j]+cost);
+      }
+      for(let j=0;j<=bl;j++) v0[j]=v1[j];
+    }
+    return v1[bl];
+  }
+
+  // trova la migliore corrispondenza:
+  function findMatch(raw){
+    const n = normalize(raw);
+    if(!n) return {found:false, reason:'empty', normalized:n};
+
+    // esatto
+    if(messages[n]) return {found:true, key:n, reason:'exact', normalized:n};
+
+    // prefisso / include
+    for(const k of Object.keys(messages)){
+      if(k === n || k.startsWith(n) || n.startsWith(k)) return {found:true, key:k, reason:'prefix', normalized:n};
+    }
+
+    // fuzzy: cerca la chiave col minore Levenshtein
+    let best = {key:null, dist:Infinity};
+    for(const k of Object.keys(messages)){
+      const d = levenshtein(n, k);
+      if(d < best.dist){ best = {key:k, dist:d}; }
+    }
+    // soglia: piccolo (1) oppure fino al 30% della lunghezza
+    const threshold = Math.max(1, Math.floor(best.key ? best.key.length * 0.3 : 1));
+    if(best.key && best.dist <= threshold){
+      return {found:true, key:best.key, reason:'fuzzy', dist:best.dist, normalized:n};
+    }
+
+    // nessuna corrispondenza, ma proponi suggerimenti
+    const suggestions = Object.keys(messages).map(k => ({k, d:levenshtein(n,k)}))
+                        .sort((a,b)=>a.d-b.d).slice(0,3).map(x=>x.k);
+    return {found:false, reason:'notfound', normalized:n, suggestions};
+  }
+
+  function showResult(res, raw){
+    if(res.found){
+      msgDiv.innerHTML = messages[res.key];
+    } else {
+      if(res.reason === 'empty'){
+        msgDiv.innerHTML = "Inserisci un nome.";
+      } else {
+        msgDiv.innerHTML = "Nome non riconosciuto. Forse intendevi: <strong>" + (res.suggestions || []).join('</strong>, <strong>') + "</strong>.";
+      }
+    }
+    // mostra debug per aiutare a capire cosa succede
+    debugDiv.style.display = 'block';
+    debugDiv.textContent = "input originale: \"" + raw + "\"\nnormalized: \"" + (res.normalized||'') + "\"\nrisultato: " + (res.found ? ("trovato -> " + res.key + " ("+res.reason+ (res.dist?(", dist="+res.dist):"")+")") : ("non trovato ("+res.reason+")")) + (res.suggestions ? ("\nsuggerimenti: " + res.suggestions.join(', ')) : "");
+  }
+
+  function handleGo(){
+    try{
+      const val = input.value;
+      const res = findMatch(val);
+      showResult(res, val);
+    }catch(err){
+      // se codice genera errore, mostralo in debug
+      debugDiv.style.display='block';
+      debugDiv.textContent = "Errore interno: " + (err && err.message ? err.message : String(err));
+    }
+  }
+
+  // eventi
+  btn.addEventListener('click', handleGo);
+  input.addEventListener('keyup', function(e){ if(e.key === 'Enter') handleGo(); });
+
+  // esempi cliccabili
+  document.querySelectorAll('.example-btn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      input.value = b.getAttribute('data-name');
+      handleGo();
+    });
+  });
+
+  // focus
+  input.focus();
+})();
+</script>
+</body>
+</html>
